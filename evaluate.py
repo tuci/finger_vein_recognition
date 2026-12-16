@@ -6,13 +6,13 @@ import torch, os, argparse
 import torch.nn.functional as F
 import scipy.signal as signal
 from cae_models import CAE_patch
-from dataloader import dataloader_miura_search
+from utils.dataloader import dataloader
 from collections import OrderedDict
 from torch.utils.data import DataLoader
 from sklearn.metrics import roc_auc_score, roc_curve
 from scipy.optimize import brentq
 from scipy.interpolate import interp1d
-from process_image_set import compute_edges
+from preprocessing.process_image_set import compute_edges
 
 # parse command line arguments
 parser = argparse.ArgumentParser(description='Dual-branch model evaluation')

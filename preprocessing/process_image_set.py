@@ -7,7 +7,6 @@ import matplotlib.pyplot as plt
 class Image:
     pass
 
-
 def compute_properties_image_set(imageSetBasic, histEq=False, correctStripes=True, correctEdges=False):
     # COMPUTE_PROPERTIES_IMAGE_SET computes the relevant properties of the images
     # in an image set

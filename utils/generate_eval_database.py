@@ -1,11 +1,11 @@
 import numpy as np
 import argparse, os
-from read_images import Device 
-from process_image_set import compute_properties_image_set
-from generate_pairs import generate_genuine_pairs, select_object_images
-from lmdb_database import make_lmdb
-from fine_register_images import horizontal_alignment_windows, vertical_alignment, correct_rotation
-from register_images import register_images
+from utils.read_images import Device 
+from preprocessing.process_image_set import compute_properties_image_set
+from preprocessing.generate_pairs import generate_genuine_pairs, select_object_images
+from utils.lmdb_database import make_lmdb
+from preprocessing.fine_register_images import horizontal_alignment_windows, vertical_alignment, correct_rotation
+from preprocessing.register_images import register_images
 
 # parser command line arguments
 parser = argparse.ArgumentParser(description='Evaluation dataset generation')

@@ -1,8 +1,8 @@
 import argparse, os 
-from process_image_set import *
-from lmdb_database import make_lmdb
-from extract_patches_image_set import extract_patches_image_set
-from read_images import Device 
+from preprocessing.process_image_set import *
+from utils.lmdb_database import make_lmdb
+from utils.extract_patches_image_set import extract_patches_image_set
+from utils.read_images import  Device 
 
 # parse command line arguments
 parser = argparse.ArgumentParser(description='Generate databases')

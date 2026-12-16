@@ -5,7 +5,7 @@ from scipy.ndimage import shift, gaussian_filter
 from process_image_set import extract_roi
 from collections import OrderedDict
 from skimage.metrics import structural_similarity as compare_ssim
-from dataloader import norm_to_unit_length
+from utils.dataloader import norm_to_unit_length
 
 class Image:
     pass

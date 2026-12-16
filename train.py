@@ -5,7 +5,7 @@ import torch.nn as nn
 import torch.optim as optim
 import matplotlib.pyplot as plt
 from torch.utils.data import DataLoader
-from dataloader import dataloader_miurasearch
+from utils.dataloader import dataloader
 from cae_models import CAE_patch
 
 warnings.filterwarnings("ignore")

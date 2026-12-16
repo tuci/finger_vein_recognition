@@ -1,5 +1,4 @@
 import numpy as np
-
 from sklearn.neighbors import NearestNeighbors
 
 def best_fit_transform(A, B):

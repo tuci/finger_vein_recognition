@@ -1,7 +1,7 @@
 import numpy as np
 import lmdb, pickle, cv2
 from torch.utils.data import Dataset
-from process_image_set import compute_edges, extract_roi, adjust_edges
+from preprocessing.process_image_set import compute_edges, extract_roi, adjust_edges
 
 class Image:
     def __init__(self, image, type='ref', fx=1.0, fy=1.0, correctEdges=False):
@@ -26,7 +26,7 @@ def compute_mask(image, correctEdges):
 
     return mask
 
-class dataloader_miura_search(Dataset):
+class dataloader(Dataset):
     def __init__(self, lmdb_root, patchSize=(64, 64), slide=64, scale=(2.5, 1.58), maxshift=(20, 20), 
                  correctEdges=False, mode='train'):
         # open database for reading
@@ -188,20 +188,3 @@ def norm_to_unit_length(data, reg=0.0):
     data_norm = (data / norm)
 
     return data_norm, mean, norm
-
-
-    def __init__(self, lmdb_root):
-        # open database for reading
-        self.env = lmdb.open(lmdb_root, readonly=True)
-        self.cursor = list(enumerate(self.env.begin(write=False).cursor()))
-        self.nSamples = self.env.stat()['entries']
-
-    def __getitem__(self, index):
-        # read image from self.cursor and convert byte data to array
-        databin = pickle.loads(self.cursor[index][1][1])
-        features = databin[0][0, :, :, :]
-        label = databin[1]
-        return features, label
-
-    def __len__(self):
-        return self.nSamples
