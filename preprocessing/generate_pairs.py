@@ -1,8 +1,6 @@
 import numpy as np
-import numpy.matlib as matlib
-from register_images import register_images
-from fine_register_images import horizontal_alignment_windows, vertical_alignment, correct_rotation
-
+from preprocessing.register_images import register_images
+from preprocessing.fine_register_images import horizontal_alignment_windows, vertical_alignment, correct_rotation
 
 class Pair:
     pass
@@ -39,9 +37,6 @@ def generate_genuine_pairs(imageSet, finealign):
                 # register object image
                 imageObj = register_images(imageRef, imageObj)
                 refpair, objpair = horizontal_alignment_windows([imageRef, imageObj])
-                if not finealign:
-                    objpair = vertical_alignment([refpair, objpair])
-
                 if finealign:
                     objpair = correct_rotation([refpair, objpair])
                     objpair = vertical_alignment([refpair, objpair])
@@ -55,8 +50,7 @@ def generate_genuine_pairs(imageSet, finealign):
                 imagePairs.append(imagepair)
 
         # status update
-        print('Making train set. Progress genuine pairs: {0:.2f}'
-              .format(setIndex/nImageSets*100))
+        print(f'Making train set. Progress genuine pairs: {setIndex/nImageSets*100:.2f}')
 
     return imagePairs
 

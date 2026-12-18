@@ -2,7 +2,6 @@ import numpy as np
 import lmdb, os
 import pickle
 
-
 def make_lmdb(images, dbpath, mapsize=None):
     # generate databases for cae-cnn system
     # images - either patches or patch/image pair
@@ -34,7 +33,7 @@ def make_lmdb(images, dbpath, mapsize=None):
     except lmdb.MapFullError:
         curr_limit = db.info()['map_size']
         new_limit = curr_limit * 2
-        print('Map size limit reached: {}\tNew limit: {}'.format(curr_limit, new_limit))
+        print(f'Map size limit reached: {curr_limit}\tNew limit: {new_limit}')
         db.set_mapsize(new_limit)
 
         continue_make_lmdb(images, keys, db, imgindex)
@@ -53,7 +52,7 @@ def continue_make_lmdb(data, keys, database, index):
     except lmdb.MapFullError:
         curr_limit = database.info()['map_size']
         new_limit = curr_limit * 2
-        print('Map size limit reached: {}\tNew limit: {}'.format(curr_limit, new_limit))
+        print(f'Map size limit reached: {curr_limit}\tNew limit: {new_limit}')
         database.set_mapsize(new_limit)
 
         continue_make_lmdb(data, keys, database, imgindex)
