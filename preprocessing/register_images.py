@@ -1,5 +1,5 @@
 import numpy as np
-from compute_register_transformation import compute_register_transformation
+from preprocessing.compute_register_transformation import compute_register_transformation
 from preprocessing.process_image_set import apply_transformation
 from copy import deepcopy
 import matplotlib.pyplot as plt

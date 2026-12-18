@@ -41,7 +41,7 @@ def extract_patches_image_set(imageSet, patchSize, slide=None):
             imageSetPatches[s][i].patches = imagePatches.patches
 
         # print status
-        print('Extracting image patches. Progress: {0:.2f}'.format(s/nImageSet*100))
+        print(f'Extracting image patches. Progress: {s/nImageSet*100:.2f}')
 
     # print final status
     print('Extracting image patches done ...')
@@ -66,7 +66,6 @@ def extract_patches_image(imageSet, patchSize, slide):
     [mRow, nColumn] = image.shape
 
     h, w = patchSize
-    numpatches = 0
     for rowBottom in range(h,mRow, slide[0]):
         rowTop = rowBottom - h
         for columnRight in range(w,nColumn, slide[1]):

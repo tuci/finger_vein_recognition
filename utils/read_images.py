@@ -13,7 +13,7 @@ class Device:
                        'PKU': self.read_images_PKU}
 
     def read_device(self, datapath, nSub=None, mode='cae'):
-        return self.images[self.device](datapath, nSub, mode)
+        return self.images[self.device.upper()](datapath, nSub, mode)
 
     def read_images_SD(self, pathData, numSample, mode):
         # read images from SDUMLA-HMT database

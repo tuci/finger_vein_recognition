@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import cv2, torch
 from scipy.ndimage import shift, gaussian_filter
-from process_image_set import extract_roi
+from preprocessing.process_image_set import extract_roi
 from collections import OrderedDict
 from skimage.metrics import structural_similarity as compare_ssim
 from utils.dataloader import norm_to_unit_length
@@ -220,10 +220,10 @@ def rotate_image(image, angle):
     mask = image.maskRegistered
     rotAngle = np.radians(angle)
     rotMat = np.identity(2)
-    rotMat[0][0] = np.cos(-rotAngle)
-    rotMat[0][1] = -np.sin(-rotAngle)
-    rotMat[1][0] = np.sin(-rotAngle)
-    rotMat[1][1] = np.cos(-rotAngle)
+    rotMat[0, 0] = np.cos(-rotAngle)
+    rotMat[0, 1] = -np.sin(-rotAngle)
+    rotMat[1, 0] = np.sin(-rotAngle)
+    rotMat[1, 1] = np.cos(-rotAngle)
     h, w = mask.shape
     maskRot = np.zeros((h+500, w)).astype(np.float32)
     imageRot = np.zeros((h+500, w)).astype(np.float32)
@@ -236,10 +236,10 @@ def rotate_image(image, angle):
         coords = np.vstack((xs, ys))
         coordP = (np.matmul(rotMat, coords))
         if rotAngle > 0:
-            xrs = coordP[0] + r#- abs(coordP[0][0] - fingerRegion[0])
+            xrs = coordP[0] + r
            
         else:
-            xrs = coordP[0] + r#+ abs(coordP[0][0] - fingerRegion[0])
+            xrs = coordP[0] + r
         for i, (xr, x) in enumerate(zip(xrs, xs)):
             imageRot[int(xr), column] = image.imageRegistered[int(x + r), column]
             maskRot[int(xr), column] = 1.0

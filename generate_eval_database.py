@@ -9,16 +9,13 @@ from preprocessing.register_images import register_images
 
 # parser command line arguments
 parser = argparse.ArgumentParser(description='Evaluation dataset generation')
-parser.add_argument('--imagepath', help='Finger image folder', nargs='?', type=str)
-parser.add_argument('--dbpath', help='Database folder', nargs='?', type=str)
-parser.add_argument('--nSample', help='Number of evaluation subjects', nargs='?', type=int)
-parser.add_argument('--nObject', help='Number of nonmated pairs per finger', nargs='?', type=int)
-parser.add_argument('--mode', help='data generation mode - train / eval', default='eval', type=str)
-parser.add_argument('--device', help='Dataset name', nargs='?', type=str)
+parser.add_argument('--imagepath', help='Finger image folder', type=str, required=True)
+parser.add_argument('--dbpath', help='Database folder', type=str, required=True)
+parser.add_argument('--nSample', help='Number of evaluation subjects', type=int, required=True)
+parser.add_argument('--nObject', help='Number of nonmated pairs per finger', type=int)
+parser.add_argument('--device', help='Dataset name', type=str, required=True)
 parser.add_argument('--finealign', help='If fine align images', action='store_true')
 parser.add_argument('--correctEdges', help='Correct Edges', action='store_true')
-
-args = parser.parse_args()
 
 def generate_pairs_partition(partition, num_object=3, finealign=False):
     genuine_pairs = generate_genuine_pairs(partition, finealign)
@@ -49,8 +46,10 @@ def generate_pairs_partition(partition, num_object=3, finealign=False):
     return genuine_pairs, imposter_pairs
 
 def main():
+    args = parser.parse_args()
+
     data = Device(device=args.device)
-    images = data.read_device(args.imagepath, nSub=args.nSample, mode=args.mode)
+    images = data.read_device(args.imagepath, nSub=args.nSample, mode='eval')
 
     # compute properties
     if args.device == 'UT':
@@ -67,9 +66,9 @@ def main():
     # mated database
     if not os.path.exists(args.dbpath):
         os.makedirs(args.dbpath)
-    make_lmdb(mated_pairs, args.dbpath + '/mated/', mapsize=int(1e8))
+    make_lmdb(mated_pairs, f'{args.dbpath}/mated/', mapsize=int(1e8))
     # nonmated database
-    make_lmdb(nonmated_pairs, args.dbpath + '/nonmated/', mapsize=int(1e8))
+    make_lmdb(nonmated_pairs, f'{args.dbpath}/nonmated/', mapsize=int(1e8))
 
 
 if __name__ == '__main__':

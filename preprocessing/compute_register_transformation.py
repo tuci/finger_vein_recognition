@@ -1,5 +1,5 @@
 import numpy as np
-from ICP_transformation import icp
+from preprocessing.ICP_transformation import icp
 
 def compute_register_transformation(upperEdgeRef, lowerEdgeRef, upperEdgeObj,
                                     lowerEdgeObj):
@@ -33,7 +33,7 @@ def compute_register_transformation(upperEdgeRef, lowerEdgeRef, upperEdgeObj,
                                                coordinatesObject)
     transformation = np.zeros((3,3))
     transformation[0:3,0:3] = ICPTransformation[0:3,0:3]
-    transformation[0][2] = ICPTransformation[0][3]
-    transformation[1][2] = ICPTransformation[1][3]
+    transformation[0, 2] = ICPTransformation[0, 3]
+    transformation[1, 2] = ICPTransformation[1, 3]
 
     return transformation

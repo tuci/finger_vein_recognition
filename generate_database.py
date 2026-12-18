@@ -6,18 +6,13 @@ from utils.read_images import  Device
 
 # parse command line arguments
 parser = argparse.ArgumentParser(description='Generate databases')
-parser.add_argument('--datapath', help='image path', nargs='+', type=str)
-parser.add_argument('--dbpath', help='database path', nargs='+', type=str)
+parser.add_argument('--datapath', help='image path', type=str, required=True)
+parser.add_argument('--dbpath', help='database path', type=str, required=True)
 parser.add_argument('--numsubject', help='Number of subjects(def. 74)', default=74, type=int)
-parser.add_argument('--device', help='Database', nargs='+', type=str)
+parser.add_argument('--patch_size', help='Patch size', default=64, type=int)
+parser.add_argument('--slide', help='Stride', default=20, type=int)
+parser.add_argument('--device', help='Database', type=str, required=True)
 
-args = parser.parse_args()
-datapath = args.datapath[0]
-dbpath = args.dbpath[0]
-device = args.device[0]
-
-if not os.path.exists(dbpath):
-    os.mkdir(dbpath)
 
 def generate_lmdb_patch(subjects, dbpath, psize=64, slide=25):
     # compute image properties
@@ -39,7 +34,7 @@ def generate_lmdb_patch(subjects, dbpath, psize=64, slide=25):
     patches = flip_patches(patchset)
     print('# patches - train(after flip): {}'.format(len(patches)))
 
-    make_lmdb(patches, dbpath + '/train/', mapsize=1e8)
+    make_lmdb(patches, dbpath + '/train/', mapsize=int(1e8))
 
     # validation part
     valpartition = props[trainlen:]
@@ -49,7 +44,7 @@ def generate_lmdb_patch(subjects, dbpath, psize=64, slide=25):
     patchset = patch_set(valpartition)
     print('# patches - val.: {}'.format(len(patchset)))
     # generate database
-    make_lmdb(patchset, dbpath=dbpath + '/validation/', mapsize=1e8)
+    make_lmdb(patchset, dbpath=dbpath + '/validation/', mapsize=int(1e8))
 
 def patch_set(imageset):
     patchset = []
@@ -66,9 +61,11 @@ def flip_patches(patchset):
     return copyarray
 
 if __name__ == '__main__':
+    args = parser.parse_args()
+
     # read images
-    # datapath = './dataset/Twente/dataset/data/'
-    data = Device(device=device)
-    images = data.read_device(datapath, nSub=args.numsubject, mode='cae')
-    # cae subjects
-    generate_lmdb_patch(images, dbpath=dbpath, psize=64, slide=18)
+    data = Device(device=args.device)
+    images = data.read_device(args.datapath, nSub=args.numsubject, mode='cae')
+    
+    os.makedirs(args.dbpath, exist_ok=True)
+    generate_lmdb_patch(images, dbpath=args.dbpath, psize=args.patch_size, slide=args.slide)

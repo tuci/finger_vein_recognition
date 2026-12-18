@@ -1,0 +1,9 @@
+lmdb==2.2.1
+matplotlib==3.10.9
+numpy==2.4.4
+opencv-contrib-python==4.13.0.92
+pandas==3.0.3
+scikit-image==0.26.0
+scikit-learn==1.8.0
+scipy==1.16.3
+torch==2.13.0

@@ -1,24 +1,19 @@
 import numpy as np
-import lmdb, pickle, cv2
 import matplotlib.pyplot as plt
-import seaborn as sns
-import torch, os, argparse
+import torch, os, argparse, json
 import torch.nn.functional as F
-import scipy.signal as signal
 from cae_models import CAE_patch
 from utils.dataloader import dataloader
-from collections import OrderedDict
 from torch.utils.data import DataLoader
 from sklearn.metrics import roc_auc_score, roc_curve
 from scipy.optimize import brentq
 from scipy.interpolate import interp1d
-from preprocessing.process_image_set import compute_edges
 
 # parse command line arguments
 parser = argparse.ArgumentParser(description='Dual-branch model evaluation')
-parser.add_argument('--database', help='Lmdb Database folder', nargs='+')
-parser.add_argument('--modelfile', help='Weight file', nargs='+')
-parser.add_argument('--savefolder', help='Folder for saved figures', nargs='+')
+parser.add_argument('--database', help='Lmdb Database folder', type=str, required=True)
+parser.add_argument('--modelfile', help='Weight file', type=str, required=True)
+parser.add_argument('--savefolder', help='Folder for saved figures', type=str, required=True)
 parser.add_argument('--ch', help='Vertical displacement(Def. 10)', default=10, type=int)
 parser.add_argument('--cw', help='Horizontal displacement(Def. 30)', default=30, type=int)
 parser.add_argument('--patchsize', help='Patch size (def 64)', default=64, type=int)
@@ -26,36 +21,36 @@ parser.add_argument('--slide', help='Slide(Def. 15)', default=15, type=int)
 parser.add_argument('--fx', help='Vertical scale(Def. 1.0)', default=1.0, type=float)
 parser.add_argument('--fy', help='Horizontal scale(Def. 1.0)', default=1.0, type=float)
 
-args = parser.parse_args()
-
-def load_model(model,path, device):
-    model_parameters = torch.load(path, map_location=device)
-    model_weights = model_parameters['state_dict']
-    state_dict_remove_module = OrderedDict()
-    for k, v in model_weights.items():
-        state_dict_remove_module[k] = v
-    model.load_state_dict(state_dict_remove_module)
+def load_model(model, path, device):
+    checkpoint = torch.load(path, map_location=device)
+    model.load_state_dict(checkpoint['state_dict'])
     return model.to(device)
 
+@ torch.no_grad()
 def patch_latents(patchmatrix, model, device): 
     _, m, n, _ , _= patchmatrix.shape
     # define empty latent matrix
     latent_matrix = torch.zeros((m, n, 1, 32))
     for row in range(m):
         for col in range(n):
-            if np.isnan(patchmatrix[0][row][col]).all():
-                latent_matrix[row][col][0] = torch.nan
+            patch = patchmatrix[0, row, col]
+
+            if torch.isnan(patch).all():
+                latent_matrix[row, col, 0] = torch.nan
                 continue
-            gray = patchmatrix[0][row][col].unsqueeze(0).unsqueeze(0).float()
-            latent_matrix[row][col][0] = model(gray.to(device))
+
+            gray = patch.unsqueeze(0).unsqueeze(0).float()
+            latent_matrix[row, col, 0] = model(gray.to(device)).cpu()
     return latent_matrix
 
-def miura_search(reflatent, probelatent, step_size=1):# will stay the same
+def miura_search(reflatent, probelatent, step_size=1): 
     m, n, _, _ = reflatent.shape
     k, l, _, _ = probelatent.shape
+
     if (m-k) < 0:
         probelatent = probelatent[:m, :, :, :]
         k = m
+
     n_candidates = (int((m-k) / step_size) + 1) * (int((n-l) / step_size) + 1)
     num_candidate = 0
     image_pair_sim = np.zeros((n_candidates, 3))
@@ -115,31 +110,38 @@ def compute_similarity_histograms(genuine, imposter):
     return axisNGenuine, axisNImposter
 
 if __name__ == '__main__':
+    args = parser.parse_args()
+
     # define model
     device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
+
+    # folder for saved files and figures
+    os.makedirs(args.savefolder, exist_ok=True)
+
+    # save evaluation configuration
+    config = vars(args).copy()
+    config['device'] = str(device)
+    with open(os.path.join(args.savefolder, 'evaluation_config.json'), 'w') as f:
+        json.dump(config, f, indent=4)
 
     model = CAE_patch(num_layers=6, in_channels=16, disable_decoder=True).to(device)
     model = load_model(model, args.modelfile, device)
     model.eval()
 
-    # folder for saved figures
-    if not os.path.exists(args.savefolder):
-        os.mkdir(args.savefolder)
-
     # data loaders
-    matedloader = dataloader_miura_search(f'{args.database}/genuine/', patchSize=(64, 64), scale=(args.fx, args.fy),
-                                          slide=args.slide, maxshift=(args.ch, args.cw), correctEdges=True, mode='eval')
+    matedloader = dataloader(f'{args.database}/mated/', patchSize=(args.patchsize, args.patchsize), 
+                             scale=(args.fx, args.fy), slide=args.slide, maxshift=(args.ch, args.cw), 
+                             correctEdges=True, mode='eval')
     matedloader = DataLoader(matedloader, batch_size=1, shuffle=False, num_workers=0)
-    nonmatedloader = dataloader_miura_search(f'{args.database}/imposter/', patchSize=(64, 64), scale=(args.fx, args.fy),
-                                             slide=args.slide, maxshift=(args.ch, args.cw), correctEdges=True, mode='eval')
+    nonmatedloader = dataloader(f'{args.database}/nonmated/', patchSize=(args.patchsize, args.patchsize), 
+                                scale=(args.fx, args.fy), slide=args.slide, maxshift=(args.ch, args.cw), 
+                                correctEdges=True, mode='eval')
     nonmatedloader = DataLoader(nonmatedloader, batch_size=1, shuffle=False, num_workers=0)
 
     matedscores = []
     nonmatedscores = []
     # loop over dataloader objects
     for i, (refpatches, probepatches) in enumerate(matedloader):
-        if i == 1:
-            break
         # get mated pair latent vectors and score
         matedreference = patch_latents(refpatches[0], model, device)
         matedprobe = patch_latents(probepatches[0], model, device)
@@ -147,8 +149,6 @@ if __name__ == '__main__':
         matedscores.append(matedscore)
 
     for i, (refpatches, probepatches) in enumerate(nonmatedloader):
-        if i == 1:
-            break
         # get non-mated pair latent vectors and score
         nonmatedreference = patch_latents(refpatches[0], model, device)
         nonmatedprobe = patch_latents(probepatches[0], model, device)
@@ -158,14 +158,15 @@ if __name__ == '__main__':
     # # evaluate
     [fpr, tpr], auc, eer = evaluate(matedscores, nonmatedscores)
     matedhist, nonmatedhist = compute_similarity_histograms(matedscores, nonmatedscores)
-    np.savetxt(args.savefolder + '/matedhist.csv', matedhist, delimiter=',')
-    np.savetxt(args.savefolder + '/nonmatedhist.csv', nonmatedhist, delimiter=',')
-    np.savetxt(args.savefolder + '/fpr.csv', fpr, delimiter=',')
-    np.savetxt(args.savefolder + '/tpr.csv', tpr, delimiter=',')
-    np.savetxt(args.savefolder + '/eer_auc.csv', [eer, auc], delimiter=',')
+    np.savetxt(f'{args.savefolder}/matedscores.csv', matedscores, delimiter=',')
+    np.savetxt(f'{args.savefolder}/nonmatedscores.csv', nonmatedscores, delimiter=',')
+    np.savetxt(f'{args.savefolder}/matedhist.csv', matedhist, delimiter=',')
+    np.savetxt(f'{args.savefolder}/nonmatedhist.csv', nonmatedhist, delimiter=',')
+    np.savetxt(f'{args.savefolder}/fpr.csv', fpr, delimiter=',')
+    np.savetxt(f'{args.savefolder}/tpr.csv', tpr, delimiter=',')
+    np.savetxt(f'{args.savefolder}/eer_auc.csv', [eer, auc], delimiter=',')
 
-    print('EER: {:.4f} - AUC: {:.4f} - AVR Mated: {:.4f} AVR Non-mated: {:.4f}'.format(
-        eer, auc, np.mean(matedscores), np.mean(nonmatedscores)))
+    print(f'EER: {eer:.4f} - AUC: {auc:.4f}')
 
     # print histograms
     xRange = np.append(np.arange(0, 1.0, .02), 1.0)
@@ -176,8 +177,8 @@ if __name__ == '__main__':
     ax.set_xlabel('Cosine Similarity')
     ax.set_ylabel('Count(%)')
     ax.legend(loc='best')
-    fig.savefig(args.savefolder + 'histogram.png')
+    fig.savefig(f'{args.savefolder}/histogram.png')
     fig.set_rasterized(True)
     # plt.show()
-    fig.savefig(args.savefolder + 'histogram.eps', format='eps', dpi=300)
+    fig.savefig(f'{args.savefolder}/histogram.eps', format='eps', dpi=300)
     plt.close()

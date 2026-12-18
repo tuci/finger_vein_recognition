@@ -1,6 +1,6 @@
 import numpy as np
-import torch, math, warnings
-import argparse, os
+import torch, math, json
+import argparse, os, random
 import torch.nn as nn
 import torch.optim as optim
 import matplotlib.pyplot as plt
@@ -8,51 +8,38 @@ from torch.utils.data import DataLoader
 from utils.dataloader import dataloader
 from cae_models import CAE_patch
 
-warnings.filterwarnings("ignore")
-
 # parse command line arguments
-parser = argparse.ArgumentParser(description='Train with weighted MSE')
-parser.add_argument('--database', help='Path for database', nargs='+', type=str)
-parser.add_argument('--savepath', help='Folder for saved figures', nargs='+', type=str)
-parser.add_argument('--modelfolder', help='Folder for model saves', nargs='+', type=str)
-
-args = parser.parse_args()
-database = args.database[0]
-saveto = args.savepath[0]
-modelfolder = args.modelfolder[0]
-
-if not os.path.exists(saveto):
-    os.mkdir(saveto)
-
-if not os.path.exists(modelfolder):
-    os.mkdir(modelfolder)
+parser = argparse.ArgumentParser(description='Train a convolutional autoencoder for figner vein patches')
+parser.add_argument('--database', help='Path for database', type=str, required=True)
+parser.add_argument('--savepath', help='Folder for saved figures', type=str, required=True)
+parser.add_argument('--modelfolder', help='Folder for model saves', type=str, required=True)
+parser.add_argument('--num_epochs', help='Number of epochs', default=50, type=int)
+parser.add_argument('--batch_size', help='Batch size', default=64, type=int)
+parser.add_argument('--lr', help='Learning rate', default=1e-4, type=float)
+parser.add_argument('--weight_decay', help='Weight decay', default=1e-8, type=float)
+parser.add_argument('--seed', help='Random seed', default=42, type=int)
 
 # generate grid image for gray scale images
 def grid_image(images):
     # make grid image
     b_size, c, h, w = images.shape  # image size
-    nCol = 8  # 16 images per row
+    nCol = 8  
     # number of images per column
     nRow = int(math.ceil(b_size / nCol))
     padding = 10
     h_grid = nRow * h + (nRow + 1) * padding
     w_grid = nCol * w + (nCol + 1) * padding
-    grid_image = np.zeros((h_grid, w_grid))
 
-    # fill grid image
-    steph = padding + h
-    stepw = padding + w
-    rowTop = padding
-    colLeft = padding
-    for img in images:
-        rowBottom = rowTop + h
-        colRight = colLeft + w
-        grid_image[rowTop:rowBottom, colLeft:colRight] = img[0, :, :]
-        colLeft = colLeft + stepw
-        if colLeft >= w_grid:
-            colLeft = padding
-            rowTop = rowTop + steph
-    return grid_image
+    grid = np.zeros((h_grid, w_grid), dtype=images.dtype)
+
+    for idx, image in enumerate(images):
+        row, col = divmod(idx, nCol)
+
+        top = padding + row * (h + padding)
+        left = padding + col * (w + padding)
+
+        grid[top:top + h, left:left + w] = image[0]
+    return grid
 
 def save_model(model, optimiser, epoch, path_to_model):
     state = {'epoch': epoch + 1,
@@ -78,124 +65,119 @@ def train(train_loader, model, criterion, optimiser, device):
     avr_loss = running_loss / train_loader.__len__()
     return avr_loss
 
-def validate(val_loader, model, criterion, optimiser, device, epoch, savepath):
+@torch.no_grad()
+def validate(val_loader, model, criterion, device, epoch, savepath):
     # randomly select a batch to generate grid image
-    rand_batch = np.random.randint(val_loader.__len__(), size=1)[0]
-    # switch to train model
+    rand_batch = np.random.randint(val_loader.__len__())
+
+    # switch to model evaluation
     model.eval()
+
     running_loss = 0.0
+
     for idx, image in enumerate(val_loader):
         image = image.to(device)
-        optimiser.zero_grad()
         output = model(image)
-        # save inout and output images if the batch is selected
-        input_grid_val = grid_image(image.detach().cpu().numpy())
-        output_grid_val = grid_image(output.detach().cpu().numpy())
-        # save figures
-        figin, axin = plt.subplots(1, 2)
-        axin = axin.ravel()
-        axin[0].imshow(input_grid_val, cmap='gray')
-        axin[1].imshow(output_grid_val, cmap='gray')
-        plt.title('Input images - Epoch {}'.format(epoch))
-        plt.savefig(savepath + '/Input/input_grid_epoch{}.png'.format(epoch))
-        plt.close(figin)
-        # plt.show(block=False)
-
-        figout, axout = plt.subplots(1, 2)
-        axout = axout.ravel()
-        axout[0].imshow(input_grid_val, cmap='gray')
-        axout[1].imshow(output_grid_val, cmap='gray')
-        plt.title('Output images - Epoch {}'.format(epoch))
-        plt.savefig(savepath + '/Output/output_grid_epoch{}.png'.format(epoch))
-        plt.close(figout)
 
         loss = criterion(image, output)
         # sum all batch losses
         running_loss += loss.detach().item()
 
+        # save inout and output images if the batch is selected
+        if idx == rand_batch:
+            input_grid = grid_image(image.detach().cpu().numpy())
+            output_grid = grid_image(output.detach().cpu().numpy())
+
+            fig, axes = plt.subplots(1, 2, figsize=(12, 6))
+
+            axes[0].imshow(input_grid, cmap='gray')
+            axes[0].set_title('Input')
+            axes[0].axis('off')
+
+            axes[1].imshow(output_grid, cmap='gray')
+            axes[1].set_title('Reconstruction')
+            axes[1].axis('off')
+
+            fig.suptitle(f'Epoch {epoch + 1}')
+            fig.tight_layout()
+            fig.savefig(os.path.join(savepath, f'reconstruction_epoch{epoch}.png'))
+            plt.close(fig)
+
     avr_loss = running_loss / val_loader.__len__()
     return avr_loss
 
 def main():
+    args = parser.parse_args()
 
-    num_epochs_cae = 90
-    batch_size = 64
-    lr = 1e-3
+    # set random seed for reproducibility
+    random.seed(args.seed)
+    np.random.seed(args.seed)
+    torch.manual_seed(args.seed)
 
-    # saveto = './figures/train_enhanced/'
-
-    # # train data for CAE
-    # trainset = './database/ut_train/'
-    cae_trainset = dataloader_miurasearch(database + '/train/', mode='train')
-    cae_trainloader = DataLoader(cae_trainset, batch_size=batch_size, shuffle=True, num_workers=0)
+    # train data for CAE
+    cae_trainset = dataloader(f'{args.database}/train/', mode='train')
+    cae_trainloader = DataLoader(cae_trainset, batch_size=args.batch_size, shuffle=True, num_workers=0)
 
     # val data for CAE
-    # validationset = './database/ut_val/'
-    cae_valset = dataloader_miurasearch(database + '/validation/', mode='train')
-    cae_valloader = DataLoader(cae_valset, batch_size=batch_size, shuffle=False, num_workers=0)
+    cae_valset = dataloader(f'{args.database}/validation/', mode='train')
+    cae_valloader = DataLoader(cae_valset, batch_size=args.batch_size, shuffle=False, num_workers=0)
 
     # select cuda device
-    device = torch.device('cuda:0' if torch.cuda.is_available() else 'No GPU found')
+    device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
 
-    weight_decay = [0, 1e-4, 1e-6, 1e-8, 1e-10]
-    for wd in weight_decay:
-        savewd = saveto + '/WD{}/'.format(wd)
-        modelwd = modelfolder + '/WD{}/'.format(wd)
-        if not os.path.exists(savewd):
-            os.mkdir(savewd)
-            os.mkdir(savewd + '/Input/')
-            os.mkdir(savewd + '/Output/')
+    # create folders for saved files and figures
+    savewd = f'{args.savepath}/WD{args.weight_decay}/'
+    modelwd = f'{args.modelfolder}/WD{args.weight_decay}/'
+    os.makedirs(savewd, exist_ok=True)
+    os.makedirs(modelwd, exist_ok=True)
 
-        if not os.path.exists(modelwd):
-            os.mkdir(modelwd)
+    # save training configuration
+    config = vars(args).copy()
+    config.update({'loss': 'L1Loss', 'optimiser': 'Adam', 'device': str(device),
+                   'num_layers': 6, 'in_channels': 16})
+    with open(os.path.join(modelwd, 'training_config.json'), 'w') as f:
+        json.dump(config, f, indent=4)
+    
+    # create cae network
+    cae_model = CAE_patch(num_layers=6, in_channels=16, disable_decoder=False).to(device)
 
-        # create cae network
-        cae_model = CAE_patch(num_layers=6, in_channels=16, disable_decoder=False).to(device)
+    # optimiser
+    optimiser = optim.Adam(cae_model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
 
-        # optimiser
-        optimiser_cae = optim.Adam(cae_model.parameters(), lr=lr, weight_decay=wd)
+    # cae criterion/loss
+    criterion = nn.L1Loss()
 
-        # cae criterion/loss
-        criterion_cae = nn.L1Loss()
+    # train CAE
+    cae_loss = []
+    val_loss = []
+    for epoch in range(args.num_epochs):
+        epoch_loss = train(cae_trainloader, cae_model, criterion, optimiser, device)
+        # epoch_gave.append(ave)
+        epoch_loss_val = validate(cae_valloader, cae_model, criterion, device, epoch, savewd)
+        # for each 10 epochs save figures
+        if epoch % 10 == 0 or epoch == args.num_epochs - 1:
+            modelfile = modelwd + '/model_cae_epoch{}.pt'.format(epoch)
+            save_model(cae_model, optimiser, epoch, modelfile)
 
-        # train CAE
-        cae_loss = []
-        val_loss = []
-        for epoch in range(num_epochs_cae):
-            if np.mod(epoch, 30) == 0 and epoch != 0:
-                for group in optimiser_cae.param_groups:
-                    group['lr'] = lr / 10
-                print('Reducing Lr from {} to {}'.format(lr, lr / 10))
-                lr /= 10
+        cae_loss.append(epoch_loss)
+        val_loss.append(epoch_loss_val)
 
-            epoch_loss = train(cae_trainloader, cae_model, criterion_cae, optimiser_cae, device)
-            # epoch_gave.append(ave)
-            epoch_loss_val = validate(cae_valloader, cae_model, criterion_cae, optimiser_cae, device,
-                                  epoch, savewd)
-            # for each 10 epochs save figures
-            if epoch % 10 == 0 or epoch == num_epochs_cae - 1:
-                modelfile = modelwd + '/model_cae_epoch{}.pt'.format(epoch)
-                save_model(cae_model, optimiser_cae, epoch, modelfile)
+        # display the epoch training loss
+        print("epoch : {}/{}, train loss = {:.4f} validation loss(w) = {:.4f} ".format(epoch + 1, args.num_epochs,
+                                                                                epoch_loss, epoch_loss_val))
 
-            cae_loss.append(epoch_loss)
-            val_loss.append(epoch_loss_val)
-
-            # display the epoch training loss
-            print("epoch : {}/{}, train loss = {:.4f} validation loss(w) = {:.4f} ".format(epoch + 1, num_epochs_cae,
-                                                                                   epoch_loss, epoch_loss_val))
-
-        # plot rain loss of cae
-        axEpoch = np.arange(1, num_epochs_cae + 1)
-        figaeloss, axaeloss = plt.subplots()
-        axaeloss.plot(axEpoch, cae_loss, label='Train loss', color='b')
-        axaeloss.plot(axEpoch, val_loss, label='Validation loss', color='r')
-        plt.xlabel('epoch')
-        plt.ylabel('loss')
-        plt.legend(loc='best')
-        plt.title('CAE Train/Val. Loss')
-        plt.savefig(savewd + '/train_val_loss.png')
-        plt.close()
-        # plt.show()
+    # plot rain loss of cae
+    axEpoch = np.arange(1, args.num_epochs + 1)
+    figaeloss, axaeloss = plt.subplots()
+    axaeloss.plot(axEpoch, cae_loss, label='Train loss', color='b')
+    axaeloss.plot(axEpoch, val_loss, label='Validation loss', color='r')
+    plt.xlabel('epoch')
+    plt.ylabel('loss')
+    plt.legend(loc='best')
+    plt.title('CAE Train/Val. Loss')
+    plt.savefig(savewd + '/train_val_loss.png')
+    plt.close()
+    # plt.show()
 
 if __name__ == '__main__':
     main()

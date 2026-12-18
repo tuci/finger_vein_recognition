@@ -48,7 +48,7 @@ class dataloader(Dataset):
         databin = pickle.loads(self.cursor[index][1][1])
 
         if self.mode == 'train':
-            patch = databin[0]
+            patch = databin
 
             patch, _, _ = norm_to_unit_length(np.pad(patch, (1, 0), mode='edge'))
 
@@ -179,12 +179,12 @@ class dataloader(Dataset):
     def __len__(self):
         return self.nSamples
 
-def norm_to_unit_length(data, reg=0.0):
+def norm_to_unit_length(data, reg=1e-8):
     mean = np.mean(data)
 
     data = (data - mean)
     norm = np.linalg.norm(data)
 
-    data_norm = (data / norm)
+    data_norm = (data / (norm + reg))
 
     return data_norm, mean, norm

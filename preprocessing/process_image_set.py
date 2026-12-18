@@ -2,7 +2,6 @@ import numpy as np
 import cv2
 import scipy.ndimage
 from skimage.transform import AffineTransform, warp
-import matplotlib.pyplot as plt
 
 class Image:
     pass
@@ -51,7 +50,7 @@ def compute_properties_image_set(imageSetBasic, histEq=False, correctStripes=Tru
                 image.normaliseTransformation
 
         # print status
-        print('Computing image properties. Progres: {0:.2f}'.format(f/nImageSets*100))
+        print(f'Computing image properties. Progres: {f/nImageSets*100:.2f}')
 
     return imageSetBasic
 
@@ -132,12 +131,12 @@ def CorrectVerticalStripes(image):
     nlut = np.zeros(256).astype(np.int32)
     for y in range(10, image.shape[0] - 10):
         for x in range(10, image.shape[1] - 10, 2):
-            lut[int(round(image[y][x]))] += image[y][x].astype(np.float32) - 0.5 * (image[y][x + 1].astype(np.float32) +
-                                                                      image[y][x - 1].astype(np.float32))
-            nlut[int(round(image[y][x]))] += 1
-            lut[int(round(image[y][x + 1]))] += 0.5 * (image[y][x + 2].astype(np.float32) + image[y][x].astype(np.float32)) - \
+            lut[int(round(image[y, x]))] += image[y][x].astype(np.float32) - 0.5 * (image[y, x + 1].astype(np.float32) +
+                                                                      image[y, x - 1].astype(np.float32))
+            nlut[int(round(image[y, x]))] += 1
+            lut[int(round(image[y, x + 1]))] += 0.5 * (image[y, x + 2].astype(np.float32) + image[y, x].astype(np.float32)) - \
                                     image[y][x + 1].astype(np.float32)
-            nlut[int(round(image[y][x + 1]))] += 1
+            nlut[int(round(image[y, x + 1]))] += 1
 
     slut = np.zeros(256)
     for i in range(256):
@@ -166,14 +165,14 @@ def CorrectVerticalStripes(image):
             ilut[i] = int(slut[i] - 0.5)
     for y in range(image.shape[0]):
         for x in range(2, image.shape[1], 2):
-            l = image[y][x]
+            l = image[y, x]
             l -= ilut[int(round(l))]
             if l < 0:
-                image[y][x] = 0
+                image[y, x] = 0
             elif l > 255:
-                image[y][x] = 255
+                image[y, x] = 255
             else:
-                image[y][x] = l
+                image[y, x] = l
     return image
 
 def compute_mask(upperEdge, lowerEdge, imgHeight, imgWidth):
@@ -263,12 +262,12 @@ def compute_normalise_transformation(upperEdge, lowerEdge, imgHeight, imgWidth):
 
     # rotate around origin to make center line horizontal
     rotation = np.identity(3)
-    rotation[0][0] = rotation[1][1] = np.cos(q)
-    rotation[0][1] = np.sin(q)
-    rotation[1][0] = -(np.sin(q))
+    rotation[0, 0] = rotation[1, 1] = np.cos(q)
+    rotation[0, 1] = np.sin(q)
+    rotation[1, 0] = -(np.sin(q))
 
     # translate center line to origin
-    rotation[1][2] = -ty
+    rotation[1, 2] = -ty
 
     transformationMatrix = rotation
     return transformationMatrix
